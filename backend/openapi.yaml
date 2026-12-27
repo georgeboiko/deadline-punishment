@@ -1,0 +1,342 @@
+openapi: 3.0.3
+info:
+  title: Дедлайн и наказание
+  version: 0.1.0
+  description: API личного планировщика для сайта и мобильного приложения.
+
+servers:
+  - url: /api/v1
+
+security:
+  - bearerAuth: []
+
+paths:
+  /tasks:
+    get:
+      operationId: listTasks
+      summary: Получить дела
+      description: >
+        Фильтры применяются вместе. Границы дат отбирают только дела с датой.
+        Если указаны обе границы, from должен быть раньше to.
+        При фильтрации по списку дела идут в ручном порядке, при совпадении позиций — по id.
+      parameters:
+        - name: from
+          in: query
+          description: Первый день периода включительно.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Конец периода, этот день в выборку не входит.
+          schema: { type: string, format: date }
+        - name: completed
+          in: query
+          description: true для выполненных дел, false для активных.
+          schema: { type: boolean }
+        - name: listId
+          in: query
+          description: ID списка.
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: folderId
+          in: query
+          description: ID тематической папки.
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Дела текущего пользователя.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      operationId: createTask
+      summary: Создать дело
+      description: >
+        Достаточно названия. Список и папку можно указать одновременно.
+        listId указывает на подборку list, folderId — на folder.
+        Новое дело активно и при добавлении в список попадает в конец.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTask' }
+      responses:
+        '201':
+          description: Дело создано.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+
+    get:
+      operationId: getTask
+      summary: Открыть дело
+      responses:
+        '200': { $ref: '#/components/responses/Task' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    patch:
+      operationId: updateTask
+      summary: Изменить дело
+      description: >
+        PATCH изменяет переданные поля. Значение null снимает дату,
+        список или папку. completed=false возвращает дело в активные.
+        При смене списка дело попадает в конец нового списка.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTask' }
+      responses:
+        '200': { $ref: '#/components/responses/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    delete:
+      operationId: deleteTask
+      summary: Удалить дело
+      responses:
+        '204':
+          description: Дело удалено.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /lists:
+    get:
+      operationId: listLists
+      summary: Получить списки
+      responses:
+        '200': { $ref: '#/components/responses/CollectionList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      operationId: createList
+      summary: Создать список
+      requestBody: { $ref: '#/components/requestBodies/CollectionName' }
+      responses:
+        '201': { $ref: '#/components/responses/Collection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /lists/{listId}:
+    parameters:
+      - $ref: '#/components/parameters/ListId'
+
+    patch:
+      operationId: renameList
+      summary: Переименовать список
+      requestBody: { $ref: '#/components/requestBodies/CollectionName' }
+      responses:
+        '200': { $ref: '#/components/responses/Collection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /folders:
+    get:
+      operationId: listFolders
+      summary: Получить папки
+      responses:
+        '200': { $ref: '#/components/responses/CollectionList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      operationId: createFolder
+      summary: Создать папку
+      requestBody: { $ref: '#/components/requestBodies/CollectionName' }
+      responses:
+        '201': { $ref: '#/components/responses/Collection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /folders/{folderId}:
+    parameters:
+      - name: folderId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+
+    patch:
+      operationId: renameFolder
+      summary: Переименовать папку
+      requestBody: { $ref: '#/components/requestBodies/CollectionName' }
+      responses:
+        '200': { $ref: '#/components/responses/Collection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /lists/{listId}/items/{taskId}/position:
+    parameters:
+      - $ref: '#/components/parameters/ListId'
+      - $ref: '#/components/parameters/TaskId'
+
+    patch:
+      operationId: moveTaskInList
+      summary: Переместить дело в списке
+      description: >
+        Дело и цель перемещения должны принадлежать этому списку.
+        Передайте null в beforeTaskId, чтобы переместить дело в конец.
+        Если beforeTaskId совпадает с taskId, API сразу возвращает 204.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [beforeTaskId]
+              properties:
+                beforeTaskId: { $ref: '#/components/schemas/NullableId' }
+      responses:
+        '204':
+          description: Позиция обновлена.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Токен доступа текущего пользователя.
+
+  parameters:
+    ListId:
+      name: listId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+
+  requestBodies:
+    CollectionName:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name: { $ref: '#/components/schemas/NonBlankString' }
+
+  responses:
+    Collection:
+      description: Список или папка.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Collection' }
+    CollectionList:
+      description: Подборки указанного типа текущего пользователя.
+      content:
+        application/json:
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/Collection' }
+    Task:
+      description: Дело.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Task' }
+    BadRequest:
+      description: Некорректные данные запроса.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Требуется действительный токен доступа.
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, example: Bearer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс отсутствует или недоступен текущему пользователю.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Id:
+      type: integer
+      format: int64
+      minimum: 1
+    NullableId:
+      type: integer
+      format: int64
+      minimum: 1
+      nullable: true
+    NonBlankString:
+      type: string
+      pattern: '\S'
+    PlannedOn:
+      type: string
+      format: date
+      nullable: true
+    CollectionKind:
+      type: string
+      enum: [list, folder]
+
+    Task:
+      type: object
+      required: [id, title, plannedOn, completed, listId, folderId]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title: { $ref: '#/components/schemas/NonBlankString' }
+        plannedOn: { $ref: '#/components/schemas/PlannedOn' }
+        completed: { type: boolean }
+        listId: { $ref: '#/components/schemas/NullableId' }
+        folderId: { $ref: '#/components/schemas/NullableId' }
+
+    CreateTask:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { $ref: '#/components/schemas/NonBlankString' }
+        plannedOn: { $ref: '#/components/schemas/PlannedOn' }
+        listId: { $ref: '#/components/schemas/NullableId' }
+        folderId: { $ref: '#/components/schemas/NullableId' }
+
+    UpdateTask:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { $ref: '#/components/schemas/NonBlankString' }
+        plannedOn: { $ref: '#/components/schemas/PlannedOn' }
+        completed: { type: boolean }
+        listId: { $ref: '#/components/schemas/NullableId' }
+        folderId: { $ref: '#/components/schemas/NullableId' }
+
+    Collection:
+      type: object
+      required: [id, kind, name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/CollectionKind' }
+        name: { $ref: '#/components/schemas/NonBlankString' }
+
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }

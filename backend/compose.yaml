@@ -12,5 +12,15 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
 
+  swagger:
+    image: docker.swagger.io/swaggerapi/swagger-ui
+    environment:
+      SWAGGER_JSON: /spec/openapi.yaml
+      VALIDATOR_URL: none
+    ports:
+      - "127.0.0.1:${SWAGGER_PORT:-8081}:8080"
+    volumes:
+      - ./openapi.yaml:/spec/openapi.yaml:ro
+
 volumes:
   postgres_data:
