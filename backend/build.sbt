@@ -9,6 +9,8 @@ lazy val root = (project in file("."))
       "dev.zio" %% "zio" % "2.1.28",
       "dev.zio" %% "zio-http" % "3.11.6",
       "dev.zio" %% "zio-json" % "1.0.0",
+      "dev.zio" %% "zio-interop-cats" % "23.1.0.15",
+      "org.typelevel" %% "doobie-postgres" % "1.0.0-RC14",
       "org.postgresql" % "postgresql" % "42.7.15"
     )
   )

@@ -46,7 +46,8 @@ build/
 ### Scala ###
 .bsp/
 .idea
-project
+project/project
+project/target
 .env.test
 .env.prod
 .env.local

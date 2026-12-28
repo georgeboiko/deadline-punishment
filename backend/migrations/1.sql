@@ -1,7 +1,14 @@
 CREATE TABLE users (
-    id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    display_name TEXT NOT NULL CHECK (btrim(display_name) <> ''),
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    display_name  TEXT NOT NULL CHECK (btrim(display_name) <> ''),
+    email         TEXT NOT NULL UNIQUE CHECK (email = lower(btrim(email)) AND email <> ''),
+    password_hash TEXT NOT NULL CHECK (btrim(password_hash) <> ''),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE revoked_access_tokens (
+    jti        UUID PRIMARY KEY,
+    expires_at TIMESTAMPTZ NOT NULL
 );
 
 CREATE TABLE collections (

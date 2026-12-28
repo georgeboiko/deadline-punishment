@@ -11,6 +11,56 @@ security:
   - bearerAuth: []
 
 paths:
+  /auth/register:
+    post:
+      operationId: registerUser
+      summary: Создать учётную запись
+      description: Почта при регистрации приводится к нижнему регистру.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/AuthSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Почта уже используется.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/login:
+    post:
+      operationId: login
+      summary: Войти по почте и паролю
+      description: Сравнение почты регистронезависимое.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AuthSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Неверная почта или пароль.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Выйти из аккаунта на текущем устройстве
+      description: Отзывает JWT из заголовка Authorization до истечения срока его действия.
+      responses:
+        '204':
+          description: Токен отозван.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /tasks:
     get:
       operationId: listTasks
@@ -211,7 +261,10 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Токен доступа текущего пользователя.
+      bearerFormat: JWT
+      description: >
+        Токен доступа текущего пользователя. API проверяет подпись, срок действия
+        и отзыв токена перед обработкой запроса.
 
   parameters:
     ListId:
@@ -238,6 +291,11 @@ components:
               name: { $ref: '#/components/schemas/NonBlankString' }
 
   responses:
+    AuthSession:
+      description: Профиль пользователя и подписанный токен доступа.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AuthSession' }
     Collection:
       description: Список или папка.
       content:
@@ -294,6 +352,44 @@ components:
     CollectionKind:
       type: string
       enum: [list, folder]
+
+    Email:
+      type: string
+      format: email
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, email, password]
+      properties:
+        displayName: { $ref: '#/components/schemas/NonBlankString' }
+        email: { $ref: '#/components/schemas/Email' }
+        password: { type: string, format: password, minLength: 15, writeOnly: true }
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        password: { type: string, format: password, minLength: 1, writeOnly: true }
+
+    User:
+      type: object
+      required: [id, displayName, email]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        displayName: { $ref: '#/components/schemas/NonBlankString' }
+        email: { $ref: '#/components/schemas/Email' }
+
+    AuthSession:
+      type: object
+      required: [user, accessToken]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        accessToken:
+          type: string
+          description: Подписанный JWT с уникальным jti и сроком действия exp.
 
     Task:
       type: object
