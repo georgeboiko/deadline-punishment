@@ -66,21 +66,32 @@ paths:
       operationId: listTasks
       summary: Получить дела
       description: >
-        Фильтры применяются вместе. Границы дат отбирают только дела с датой.
-        Если указаны обе границы, from должен быть раньше to.
+        Фильтры применяются вместе.
+        Обычные дела выбираются по календарной дате в диапазоне [fromDate, toDate).
+        Для мероприятий границы дней переводятся в моменты в timeZone, затем выбираются
+        пересекающиеся интервалы. Применяется каждая указанная граница.
+        Если указаны обе границы, fromDate должен быть раньше toDate.
         При фильтрации по списку дела идут в ручном порядке, при совпадении позиций — по id.
       parameters:
-        - name: from
+        - name: fromDate
           in: query
-          description: Первый день периода включительно.
-          schema: { type: string, format: date }
-        - name: to
+          description: Первый календарный день диапазона включительно.
+          schema: { $ref: '#/components/schemas/CalendarDate' }
+        - name: toDate
           in: query
-          description: Конец периода, этот день в выборку не входит.
-          schema: { type: string, format: date }
+          description: Конец диапазона, этот день в выборку не входит.
+          schema: { $ref: '#/components/schemas/CalendarDate' }
+        - name: timeZone
+          in: query
+          description: Часовой пояс календаря для расчёта границ выборки мероприятий.
+          schema: { type: string, default: UTC, example: Europe/Moscow }
         - name: completed
           in: query
           description: true для выполненных дел, false для активных.
+          schema: { type: boolean }
+        - name: isEvent
+          in: query
+          description: true для мероприятий, false для обычных дел. По умолчанию оба типа.
           schema: { type: boolean }
         - name: listId
           in: query
@@ -105,7 +116,9 @@ paths:
       operationId: createTask
       summary: Создать дело
       description: >
-        Достаточно названия. Список и папку можно указать одновременно.
+        Для обычного дела укажите календарную дату в date.
+        Для мероприятия задайте isEvent=true и укажите startsAt и endsAt.
+        Конец мероприятия должен быть позже начала.
         listId указывает на подборку list, folderId — на folder.
         Новое дело активно и при добавлении в список попадает в конец.
       requestBody:
@@ -113,6 +126,17 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateTask' }
+            examples:
+              task:
+                summary: Обычное дело
+                value: { title: Купить струны, date: '2027-01-15' }
+              event:
+                summary: Мероприятие
+                value:
+                  title: Репетиция
+                  isEvent: true
+                  startsAt: '2027-01-15T15:00:00Z'
+                  endsAt: '2027-01-15T17:00:00Z'
       responses:
         '201':
           description: Дело создано.
@@ -139,9 +163,13 @@ paths:
       operationId: updateTask
       summary: Изменить дело
       description: >
-        PATCH изменяет переданные поля. Значение null снимает дату,
-        список или папку. completed=false возвращает дело в активные.
+        PATCH изменяет переданные поля. Значение null снимает привязку
+        к списку или папке. completed=false возвращает дело в активные.
         При смене списка дело попадает в конец нового списка.
+        Для обычного дела обновляйте дату через date, для мероприятия — через startsAt и endsAt.
+        При смене типа передайте isEvent и расписание нового типа целиком.
+        Поля расписания прежнего типа будут очищены.
+        Итоговый конец мероприятия должен быть позже начала.
       requestBody:
         required: true
         content:
@@ -345,10 +373,14 @@ components:
     NonBlankString:
       type: string
       pattern: '\S'
-    PlannedOn:
+    Instant:
+      type: string
+      format: date-time
+      example: '2027-01-12T14:30:00Z'
+    CalendarDate:
       type: string
       format: date
-      nullable: true
+      example: '2027-01-15'
     CollectionKind:
       type: string
       enum: [list, folder]
@@ -391,13 +423,39 @@ components:
           type: string
           description: Подписанный JWT с уникальным jti и сроком действия exp.
 
+    AllDaySchedule:
+      type: object
+      additionalProperties: true
+      required: [date]
+      properties:
+        isEvent: { type: boolean, enum: [false] }
+        date: { $ref: '#/components/schemas/CalendarDate' }
+        startsAt: { not: {} }
+        endsAt: { not: {} }
+
+    EventSchedule:
+      type: object
+      additionalProperties: true
+      required: [isEvent, startsAt, endsAt]
+      properties:
+        isEvent: { type: boolean, enum: [true] }
+        startsAt: { $ref: '#/components/schemas/Instant' }
+        endsAt: { $ref: '#/components/schemas/Instant' }
+        date: { not: {} }
+
     Task:
       type: object
-      required: [id, title, plannedOn, completed, listId, folderId]
+      required: [id, title, isEvent, completed, listId, folderId]
+      oneOf:
+        - $ref: '#/components/schemas/AllDaySchedule'
+        - $ref: '#/components/schemas/EventSchedule'
       properties:
         id: { $ref: '#/components/schemas/Id' }
         title: { $ref: '#/components/schemas/NonBlankString' }
-        plannedOn: { $ref: '#/components/schemas/PlannedOn' }
+        date: { $ref: '#/components/schemas/CalendarDate' }
+        startsAt: { $ref: '#/components/schemas/Instant' }
+        endsAt: { $ref: '#/components/schemas/Instant' }
+        isEvent: { type: boolean }
         completed: { type: boolean }
         listId: { $ref: '#/components/schemas/NullableId' }
         folderId: { $ref: '#/components/schemas/NullableId' }
@@ -406,9 +464,15 @@ components:
       type: object
       additionalProperties: false
       required: [title]
+      oneOf:
+        - $ref: '#/components/schemas/AllDaySchedule'
+        - $ref: '#/components/schemas/EventSchedule'
       properties:
         title: { $ref: '#/components/schemas/NonBlankString' }
-        plannedOn: { $ref: '#/components/schemas/PlannedOn' }
+        date: { $ref: '#/components/schemas/CalendarDate' }
+        startsAt: { $ref: '#/components/schemas/Instant' }
+        endsAt: { $ref: '#/components/schemas/Instant' }
+        isEvent: { type: boolean, default: false }
         listId: { $ref: '#/components/schemas/NullableId' }
         folderId: { $ref: '#/components/schemas/NullableId' }
 
@@ -418,7 +482,10 @@ components:
       minProperties: 1
       properties:
         title: { $ref: '#/components/schemas/NonBlankString' }
-        plannedOn: { $ref: '#/components/schemas/PlannedOn' }
+        date: { $ref: '#/components/schemas/CalendarDate' }
+        startsAt: { $ref: '#/components/schemas/Instant' }
+        endsAt: { $ref: '#/components/schemas/Instant' }
+        isEvent: { type: boolean }
         completed: { type: boolean }
         listId: { $ref: '#/components/schemas/NullableId' }
         folderId: { $ref: '#/components/schemas/NullableId' }

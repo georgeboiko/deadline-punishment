@@ -25,13 +25,21 @@ CREATE TABLE tasks (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id       BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     title         TEXT NOT NULL CHECK (btrim(title) <> ''),
-    planned_on    DATE,
+    scheduled_on  DATE,
+    starts_at     TIMESTAMPTZ,
+    ends_at       TIMESTAMPTZ,
+    is_event      BOOLEAN NOT NULL DEFAULT FALSE,
     completed_at  TIMESTAMPTZ,
     list_id       BIGINT,
     folder_id     BIGINT,
     list_position INTEGER,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
 
+    CONSTRAINT tasks_schedule_shape CHECK (
+        (NOT is_event AND scheduled_on IS NOT NULL AND starts_at IS NULL AND ends_at IS NULL)
+        OR
+        (is_event AND scheduled_on IS NULL AND starts_at IS NOT NULL AND ends_at IS NOT NULL AND starts_at < ends_at)
+    ),
     CHECK ((list_id IS NULL) = (list_position IS NULL)),
     CHECK (list_position > 0),
 
