@@ -51,15 +51,50 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Обновить токен доступа
+      description: >
+        Обменивает refresh-токен из cookie на новый JWT и заменяет cookie.
+        По умолчанию сессия действует 14 дней с момента её создания.
+        Повторное предъявление использованного refresh-токена отзывает всю сессию.
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: Токен доступа обновлён.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessTokenResponse' }
+        '401':
+          description: Refresh-токен отсутствует, истёк или отозван.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /auth/logout:
     post:
       operationId: logout
       summary: Выйти из аккаунта на текущем устройстве
-      description: Отзывает JWT из заголовка Authorization до истечения срока его действия.
+      description: Отзывает сессию и удаляет cookie с refresh-токеном.
+      security:
+        - refreshCookie: []
+        - bearerAuth: []
       responses:
         '204':
-          description: Токен отозван.
-        '401': { $ref: '#/components/responses/Unauthorized' }
+          description: Сессия отозвана.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+        '401':
+          description: Требуется действительная сессия или токен доступа.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /tasks:
     get:
@@ -292,7 +327,20 @@ components:
       bearerFormat: JWT
       description: >
         Токен доступа текущего пользователя. API проверяет подпись, срок действия
-        и отзыв токена перед обработкой запроса.
+        и состояние сессии по sid перед обработкой запроса.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: Refresh-токен сессии в Secure HttpOnly cookie.
+
+  headers:
+    RefreshCookie:
+      description: Обновляет или удаляет HttpOnly cookie refresh_token.
+      schema: { type: string }
+    NoStore:
+      description: Ответ с данными сессии не кешируется.
+      schema: { type: string, example: no-store }
 
   parameters:
     ListId:
@@ -320,7 +368,10 @@ components:
 
   responses:
     AuthSession:
-      description: Профиль пользователя и подписанный токен доступа.
+      description: Профиль пользователя, токен доступа и cookie для обновления сессии.
+      headers:
+        Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/AuthSession' }
@@ -421,7 +472,15 @@ components:
         user: { $ref: '#/components/schemas/User' }
         accessToken:
           type: string
-          description: Подписанный JWT с уникальным jti и сроком действия exp.
+          description: Подписанный JWT с идентификатором сессии sid, уникальным jti и сроком действия exp.
+
+    AccessTokenResponse:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+          description: Подписанный JWT с идентификатором сессии sid, уникальным jti и сроком действия exp.
 
     AllDaySchedule:
       type: object

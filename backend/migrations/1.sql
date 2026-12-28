@@ -6,11 +6,6 @@ CREATE TABLE users (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE revoked_access_tokens (
-    jti        UUID PRIMARY KEY,
-    expires_at TIMESTAMPTZ NOT NULL
-);
-
 CREATE TABLE collections (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id    BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -45,3 +40,20 @@ CREATE TABLE tasks (
     FOREIGN KEY (user_id, list_id) REFERENCES collections (user_id, id),
     FOREIGN KEY (user_id, folder_id) REFERENCES collections (user_id, id)
 );
+
+CREATE TABLE auth_sessions (
+    id         UUID PRIMARY KEY,
+    user_id    BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ
+);
+
+CREATE TABLE refresh_tokens (
+    token_hash BYTEA PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+    session_id UUID NOT NULL REFERENCES auth_sessions (id) ON DELETE CASCADE,
+    used_at    TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX refresh_tokens_one_active_per_session
+    ON refresh_tokens (session_id)
+    WHERE used_at IS NULL;
