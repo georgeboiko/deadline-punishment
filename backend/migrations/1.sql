@@ -31,6 +31,3 @@ CREATE TABLE tasks (
     FOREIGN KEY (user_id, list_id) REFERENCES collections (user_id, id),
     FOREIGN KEY (user_id, folder_id) REFERENCES collections (user_id, id)
 );
-
-CREATE INDEX tasks_calendar_idx ON tasks (user_id, planned_on);
-CREATE INDEX tasks_folder_idx ON tasks (user_id, folder_id);

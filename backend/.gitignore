@@ -42,6 +42,7 @@ build/
 
 ### Mac OS ###
 .DS_Store
+../.DS_Store
 
 ### Scala ###
 .bsp/
