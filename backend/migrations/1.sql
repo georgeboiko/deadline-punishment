@@ -28,7 +28,6 @@ CREATE TABLE tasks (
     scheduled_on  DATE,
     starts_at     TIMESTAMPTZ,
     ends_at       TIMESTAMPTZ,
-    is_event      BOOLEAN NOT NULL DEFAULT FALSE,
     completed_at  TIMESTAMPTZ,
     list_id       BIGINT,
     folder_id     BIGINT,
@@ -36,9 +35,9 @@ CREATE TABLE tasks (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     CONSTRAINT tasks_schedule_shape CHECK (
-        (NOT is_event AND scheduled_on IS NOT NULL AND starts_at IS NULL AND ends_at IS NULL)
+        (scheduled_on IS NOT NULL AND starts_at IS NULL AND ends_at IS NULL)
         OR
-        (is_event AND scheduled_on IS NULL AND starts_at IS NOT NULL AND ends_at IS NOT NULL AND starts_at < ends_at)
+        (scheduled_on IS NULL AND starts_at IS NOT NULL AND ends_at IS NOT NULL AND starts_at < ends_at)
     ),
     CHECK ((list_id IS NULL) = (list_position IS NULL)),
     CHECK (list_position > 0),
