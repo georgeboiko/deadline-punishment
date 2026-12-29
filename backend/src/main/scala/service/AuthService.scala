@@ -83,7 +83,7 @@ final class AuthService private (
     } yield session
 
   def authenticate(accessToken: String): Task[Long] =
-    activeToken(accessToken).map(_.userId)
+    Clock.instant.flatMap(now => readToken(accessToken, now)).map(_.userId)
 
   def refresh(refreshToken: String): Task[SessionTokens] =
     for {
@@ -94,9 +94,15 @@ final class AuthService private (
 
   def logout(accessToken: String): Task[Unit] =
     for {
-      token <- activeToken(accessToken)
       now <- Clock.instant
-      _ <- sessions.revoke(token.sessionId, now).transact(xa)
+      token <- readToken(accessToken, now)
+      _ <- sessions
+        .isActive(token.sessionId, token.userId, now)
+        .flatMap {
+          case true  => sessions.revoke(token.sessionId, now)
+          case false => FC.raiseError(invalidToken)
+        }
+        .transact(xa)
     } yield ()
 
   def logoutRefresh(refreshToken: String): Task[Unit] =
@@ -193,16 +199,6 @@ final class AuthService private (
     jwt.serialize()
   }
 
-  private def activeToken(accessToken: String): Task[AccessToken] =
-    for {
-      now <- Clock.instant
-      token <- readToken(accessToken, now)
-      active <- sessions
-        .isActive(token.sessionId, token.userId, now)
-        .transact(xa)
-      _ <- ZIO.fail(invalidToken).unless(active)
-    } yield token
-
   private def readToken(accessToken: String, now: Instant): Task[AccessToken] =
     ZIO
       .attempt {
@@ -225,6 +221,13 @@ final class AuthService private (
               Try(UUID.fromString(value)).isSuccess
             )
             if Option(claims.getExpirationTime).exists(_.toInstant.isAfter(now))
+            if Option(claims.getIssueTime).exists { issued =>
+              val issuedAt = issued.toInstant
+              !issuedAt.isAfter(now) &&
+              now.isBefore(
+                issuedAt.plusSeconds(MaxAccessTokenTtlSeconds.toLong)
+              )
+            }
             if claims.getIssuer == Issuer
             if !Option(claims.getNotBeforeTime).exists(_.toInstant.isAfter(now))
           } yield AccessToken(userId, sessionId)
@@ -278,6 +281,7 @@ object AuthService {
   private final case class AccessToken(userId: Long, sessionId: UUID)
 
   private val Issuer = "deadline-n-punishment"
+  private val MaxAccessTokenTtlSeconds = 15 * 60
   private val argon2id = Argon2Function.getInstance(65536, 3, 4, 32, Argon2.ID)
 
   private def hashPassword(password: String): Task[String] =
@@ -311,7 +315,9 @@ object AuthService {
           )
           .when(secret.length < 32)
         tokenTtlSeconds <- ZIO.config(
-          Config.int("AUTH_ACCESS_TOKEN_TTL_SECONDS").withDefault(3600)
+          Config
+            .int("AUTH_ACCESS_TOKEN_TTL_SECONDS")
+            .withDefault(MaxAccessTokenTtlSeconds)
         )
         _ <- ZIO
           .fail(
@@ -342,7 +348,7 @@ object AuthService {
             sessions,
             xa,
             secret,
-            tokenTtlSeconds,
+            tokenTtlSeconds.min(MaxAccessTokenTtlSeconds),
             refreshTtlSeconds,
             dummyHash
           )

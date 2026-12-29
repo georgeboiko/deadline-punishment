@@ -58,7 +58,7 @@ paths:
       description: >
         Обменивает refresh-токен из cookie на новый JWT и заменяет cookie.
         По умолчанию сессия действует 14 дней с момента её создания.
-        Повторное предъявление использованного refresh-токена отзывает всю сессию.
+        Повторное предъявление использованного refresh-токена блокирует обновление токенов этой сессии.
       security:
         - refreshCookie: []
       responses:
@@ -80,7 +80,9 @@ paths:
     post:
       operationId: logout
       summary: Выйти из аккаунта на текущем устройстве
-      description: Отзывает сессию и удаляет cookie с refresh-токеном.
+      description: >-
+        Отзывает сессию и удаляет cookie с refresh-токеном.
+        Уже выданные access JWT продолжают действовать до exp в пределах 15 минут с момента выдачи.
       security:
         - refreshCookie: []
         - bearerAuth: []
@@ -328,8 +330,8 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >
-        Токен доступа текущего пользователя. API проверяет подпись, срок действия
-        и состояние сессии по sid перед обработкой запроса.
+        JWT текущего пользователя со сроком действия до 15 минут.
+        Для обычных запросов API проверяет подпись и поля JWT локально.
     refreshCookie:
       type: apiKey
       in: cookie
