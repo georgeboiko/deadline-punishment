@@ -21,7 +21,9 @@ class CollectionService(collectionDao: CollectionDao, xa: Transactor[Task]) {
       name: String
   ): Task[Collection] =
     for {
-      _ <- ZIO.fail(ServiceError.BadRequest("Collection id must be positive")).unless(id > 0)
+      _ <- ZIO
+        .fail(ServiceError.BadRequest("Collection id must be positive"))
+        .unless(id > 0)
       _ <- validateName(name)
       collection <- collectionDao
         .rename(userId, id, kind, name)
@@ -30,7 +32,10 @@ class CollectionService(collectionDao: CollectionDao, xa: Transactor[Task]) {
     } yield collection
 
   private def validateName(name: String): IO[ServiceError, Unit] =
-    ZIO.fail(ServiceError.BadRequest("Collection name must not be blank")).when(name.isBlank).unit
+    ZIO
+      .fail(ServiceError.BadRequest("Collection name must not be blank"))
+      .when(name.isBlank)
+      .unit
 }
 
 object CollectionService {
