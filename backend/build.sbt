@@ -13,6 +13,9 @@ lazy val root = (project in file("."))
       "org.typelevel" %% "doobie-postgres" % "1.0.0-RC14",
       "org.postgresql" % "postgresql" % "42.7.15",
       "com.password4j" % "password4j" % "1.8.4",
-      "com.nimbusds" % "nimbus-jose-jwt" % "10.11.1"
-    )
+      "com.nimbusds" % "nimbus-jose-jwt" % "10.11.1",
+      "dev.zio" %% "zio-test" % "2.1.28" % Test,
+      "dev.zio" %% "zio-test-sbt" % "2.1.28" % Test
+    ),
+    testFrameworks += new TestFramework("zio.test.sbt.ZTestFramework")
   )

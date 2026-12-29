@@ -5,13 +5,14 @@ import com.nimbusds.jose.crypto.{MACSigner, MACVerifier}
 import com.nimbusds.jwt.{JWTClaimsSet, SignedJWT}
 import com.password4j.{Argon2Function, Password}
 import com.password4j.types.Argon2
+import config.Settings.positiveInt
 import dao.{RefreshSessionDao, UserDao}
 import model.User
 import org.typelevel.doobie.ConnectionIO
 import org.typelevel.doobie.free.connection as FC
 import org.typelevel.doobie.implicits.*
 import org.typelevel.doobie.util.transactor.Transactor
-import zio.{Clock, Config, Task, ZIO, ZLayer}
+import zio.{Clock, Config, Semaphore, Task, ZIO, ZLayer}
 import zio.interop.catz.*
 
 import java.nio.charset.StandardCharsets
@@ -27,7 +28,8 @@ final class AuthService private (
     secret: Array[Byte],
     tokenTtlSeconds: Int,
     refreshTtlSeconds: Int,
-    dummyPasswordHash: String
+    dummyPasswordHash: String,
+    hashSlots: Semaphore
 ) {
   import AuthService.*
   import ServiceError.*
@@ -50,7 +52,7 @@ final class AuthService private (
       _ <- ZIO
         .fail(BadRequest("Password must contain at least 15 characters"))
         .when(password.codePointCount(0, password.length) < 15)
-      hash <- hashPassword(password)
+      hash <- hashPassword(hashSlots, password)
       now <- Clock.instant
       session <- users
         .create(name, normalizedEmail, hash)
@@ -69,7 +71,7 @@ final class AuthService private (
         .fail(BadRequest("Password must not be empty"))
         .when(password.isEmpty)
       user <- users.findByEmail(normalizedEmail).transact(xa)
-      matches <- ZIO.attemptBlocking {
+      matches <- withHashPermit(hashSlots) {
         val hash = user.fold(dummyPasswordHash)(_.passwordHash)
         Password
           .check(password, hash)
@@ -282,10 +284,17 @@ object AuthService {
 
   private val Issuer = "deadline-n-punishment"
   private val MaxAccessTokenTtlSeconds = 15 * 60
-  private val argon2id = Argon2Function.getInstance(65536, 3, 4, 32, Argon2.ID)
+  private val argon2id = Argon2Function.getInstance(32768, 3, 1, 32, Argon2.ID)
 
-  private def hashPassword(password: String): Task[String] =
-    ZIO.attemptBlocking(
+  private[service] def withHashPermit[A](slots: Semaphore)(
+      work: => A
+  ): Task[A] =
+    slots
+      .tryWithPermit(ZIO.attemptBlocking(work).uninterruptible)
+      .someOrFail(ServiceError.PasswordHashingBusy)
+
+  private def hashPassword(slots: Semaphore, password: String): Task[String] =
+    withHashPermit(slots)(
       Password.hash(password).addRandomSalt(16).`with`(argon2id).getResult
     )
 
@@ -339,7 +348,10 @@ object AuthService {
           )
           .when(refreshTtlSeconds <= 0)
 
+        maxConcurrentHashes <- positiveInt("AUTH_ARGON2_MAX_CONCURRENT", 4)
+        hashSlots <- Semaphore.make(maxConcurrentHashes.toLong)
         dummyHash <- hashPassword(
+          hashSlots,
           "unused login password for an unknown account"
         )
         auth <- ZIO.attempt(
@@ -350,7 +362,8 @@ object AuthService {
             secret,
             tokenTtlSeconds.min(MaxAccessTokenTtlSeconds),
             refreshTtlSeconds,
-            dummyHash
+            dummyHash,
+            hashSlots
           )
         )
       } yield auth

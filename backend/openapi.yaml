@@ -30,6 +30,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/PasswordHashingBusy' }
 
   /auth/login:
     post:
@@ -50,6 +51,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/PasswordHashingBusy' }
 
   /auth/refresh:
     post:
@@ -345,6 +347,10 @@ components:
     NoStore:
       description: Ответ с данными сессии не кешируется.
       schema: { type: string, example: no-store }
+    RetryAfter:
+      description: Минимальное время ожидания в секундах до повторного запроса.
+      required: true
+      schema: { type: integer, minimum: 1 }
 
   parameters:
     ListId:
@@ -371,6 +377,14 @@ components:
               name: { $ref: '#/components/schemas/NonBlankString' }
 
   responses:
+    PasswordHashingBusy:
+      description: Все слоты хеширования паролей заняты. Операция временно недоступна.
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     AuthSession:
       description: Профиль пользователя, токен доступа и cookie для обновления сессии.
       headers:

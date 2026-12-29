@@ -77,6 +77,9 @@ private[api] object ApiSupport {
       case ServiceError.Unauthorized(message) =>
         json(Status.Unauthorized, message)
           .addHeader(Header.Custom("WWW-Authenticate", "Bearer"))
+      case ServiceError.PasswordHashingBusy =>
+        json(Status.ServiceUnavailable, error.getMessage)
+          .addHeader(Header.Custom("Retry-After", "1"))
       case _ => json(Status.InternalServerError, "Internal server error")
     }
   }
