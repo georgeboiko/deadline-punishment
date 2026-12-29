@@ -9,8 +9,11 @@ export function ThemeSwitch({ dark, toggle }: ThemeProps) {
   </button>
 }
 
-export function Friends({ mood = 'day', dark }: { mood?: 'day' | 'thinking' | 'happy'; dark: boolean }) {
-  return <img className="friends" src={'/art/' + (dark ? 'night' : mood) + '.webp'} alt="" draggable="false" />
+const nightArt = { day: 'night', happy: 'night-happy', thinking: 'night-thinking' }
+
+export function Friends({ mood = 'day', dark }: { mood?: keyof typeof nightArt; dark: boolean }) {
+  const art = dark ? nightArt[mood] : mood
+  return <img className="friends" src={`/art/${art}.webp`} alt="" draggable="false" />
 }
 
 export function Pencil({ dark }: { dark: boolean }) {
