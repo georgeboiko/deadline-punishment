@@ -191,6 +191,7 @@ paths:
       summary: Открыть дело
       responses:
         '200': { $ref: '#/components/responses/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -222,6 +223,7 @@ paths:
       responses:
         '204':
           description: Дело удалено.
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
